@@ -69,6 +69,11 @@
     ai.innerHTML = `<span class="ic">🤖</span><span><div class="t">VITai</div><div class="s">чат с ИИ про твою кашолку</div></span>`;
     ai.onclick = () => { location.href = "ai.html" + location.hash; };   // hash несёт данные Telegram
     body.insertBefore(ai, first);
+    const help = document.createElement("button");
+    help.className = "mcard";
+    help.innerHTML = `<span class="ic">🆘</span><span><div class="t">центр помощи</div><div class="s">частые трудности и статьи</div></span>`;
+    help.onclick = () => { location.href = "help.html" + location.hash; };
+    body.insertBefore(help, first);
   };
 
   // нажатие на вкладку сверху закрывает наш экран

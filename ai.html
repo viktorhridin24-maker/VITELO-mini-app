@@ -191,6 +191,16 @@ function waitText(q) {
   return THINKING[Math.floor(Math.random() * THINKING.length)];
 }
 
+// без приватного кода чат закрыт, а статьи открыты всем: берём их прямо из help.json
+async function helpFor(q) {
+  try {
+    const d = await (await fetch("help.json", {cache: "no-cache"})).json();
+    const text = q.toLowerCase().replace(/ё/g, "е");
+    return d.sections.flatMap(s => s.articles)
+      .filter(a => (a.match || []).some(p => new RegExp(p, "i").test(text))).slice(0, 2);
+  } catch (e) { return []; }
+}
+
 async function call(path, body) {
   let session = "";
   try { session = localStorage.getItem("vitelo_session") || ""; } catch (e) {}
@@ -224,8 +234,16 @@ async function send(text) {
     history.push({role: "user", content: text}, {role: "assistant", content: r.reply.slice(0, 400)});
   } catch (e) {
     if (e.status === 403 && (e.need === "unlock" || /приватный код/.test(e.message))) {
-      mine.remove(); wait.textContent = "сначала разблокируй кошелёк приватным кодом (он останется между тобой и VITELO, в ИИ не уходит).";
-      pending = text; unlock.hidden = false; form.hidden = true;
+      const found = await helpFor(text);
+      if (found.length) {
+        wait.textContent = "кошелёк закрыт, но вот что есть в центре помощи:\n\n" + found.map(a => a.title + "\n\n" + a.text).join("\n\n");
+        const more = document.createElement("a");
+        more.href = "help.html" + location.hash; more.textContent = "открыть центр помощи"; more.style.color = "var(--gold)";
+        wait.append("\n\n", more);
+      } else {
+        mine.remove(); wait.textContent = "сначала разблокируй кошелёк приватным кодом (он останется между тобой и VITELO, в ИИ не уходит).";
+        pending = text; unlock.hidden = false; form.hidden = true;
+      }
     } else if (e.need === "register") {
       wait.textContent = "сначала зарегистрируй кошелёк: вернись в кашолку.";
     } else {

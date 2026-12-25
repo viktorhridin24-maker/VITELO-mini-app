@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Нужна помощь с VITELO?</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<meta name="theme-color" content="#700707">
+<style>
+@font-face{font-family:'Vitelo Sans';src:url('VITELOsans.ttf') format('truetype');font-weight:400;font-style:normal;font-display:swap}
+:root{--bg:#700707;--deep:#4a0404;--card:#8a1010;--line:#b22a2a;--text:#fff;--dim:#f0b8b8;--gold:#ffd24a}
+*{box-sizing:border-box}
+html,body{margin:0;height:var(--tg-viewport-height,100vh);background:var(--bg);color:var(--text);font-family:'Vitelo Sans',sans-serif}
+.wrap{max-width:480px;height:100%;margin:0 auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+header{display:flex;align-items:center;justify-content:space-between;gap:10px}
+header a{color:var(--dim);text-decoration:none;font-size:15px}
+.logo{background:#ffffff00;border-radius:12px;padding:6px 10px;height:46px}
+.warn{background:var(--deep);border:2px solid var(--line);border-radius:12px;padding:8px 10px;font-size:12px;color:var(--dim)}
+#log{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:4px 0}
+.m{max-width:88%;padding:10px 12px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px}
+.m.bot{align-self:flex-start;background:var(--deep);border:2px solid var(--line)}
+.m.me{align-self:flex-end;background:var(--card)}
+.check{align-self:stretch;background:var(--deep);border:2px dashed var(--gold);border-radius:14px;padding:12px}
+.check div{display:flex;justify-content:space-between;gap:10px;padding:4px 0;font-size:14px}
+.check div span:first-child{color:var(--dim)}
+.check div span:last-child{text-align:right;overflow-wrap:anywhere}
+.chips{display:flex;gap:6px;overflow:auto}
+button,input{font:inherit}
+.chips button{white-space:nowrap;font-size:13px;padding:6px 10px;border-radius:10px;border:2px solid var(--line);background:transparent;color:var(--text)}
+form{display:flex;gap:8px}
+form[hidden]{display:none}
+input{flex:1;min-width:0;font-size:16px;padding:10px 12px;color:var(--text);background:var(--deep);border:2px solid var(--line);border-radius:12px}
+input:focus{outline:3px solid var(--gold)}
+.send{border:0;border-radius:12px;padding:10px 14px;background:var(--gold);color:#3a0000;font-weight:bold}
+button:disabled{opacity:.45}
+.widget{align-self:stretch;flex:none}
+.wtitle{font-size:14px;color:var(--dim);margin:2px 0 6px}
+.debt{background:var(--deep);border:2px solid var(--line);border-radius:14px;padding:12px;margin-bottom:6px;overflow-wrap:anywhere}
+.debt .who{font-weight:bold;font-size:16px}
+.debt .quote{color:var(--dim);font-size:14px;margin-top:4px;white-space:pre-wrap}
+.debt button{display:block;width:100%;margin-top:10px;padding:10px;border:0;border-radius:10px;background:#e53935;color:#fff;font-weight:bold}
+.news{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.news div{background:var(--deep);border:2px solid var(--line);border-radius:14px;padding:10px;min-width:0;overflow-wrap:anywhere}
+.news b{display:block;font-size:14px;margin-bottom:4px}
+.news span{font-size:12px;color:var(--dim);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:6;overflow:hidden}
+.news div.open span{display:block}
+</style>
+<style>
+html,body{height:auto;min-height:var(--tg-viewport-height,100vh)}
+.wrap{height:auto}
+h1{font-size:28px;margin:6px 0 2px;text-align:center}
+h2{font-size:17px;margin:14px 0 6px}
+.sec{color:var(--dim);font-size:14px;margin:10px 0 6px}
+.item{display:flex;gap:10px;width:100%;text-align:left;margin-bottom:6px;padding:12px;border:2px solid var(--line);border-radius:12px;background:var(--deep);color:var(--text);cursor:pointer}
+.item span:first-child{color:var(--gold);font-weight:bold}
+.article{background:var(--deep);border:2px solid var(--line);border-radius:14px;padding:14px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45}
+.backbtn{align-self:flex-start;background:transparent;border:0;color:var(--dim);padding:4px 0;cursor:pointer}
+.empty{color:var(--dim);text-align:center;padding:20px 0}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><a id="back" href="index.html">← в кашолку</a></header>
+  <h1>Нужна помощь с VITELO?</h1>
+  <form id="find"><input type="search" maxlength="100" placeholder="поиск по статьям…" autocomplete="off"></form>
+  <div id="list"><div class="empty">загружаю…</div></div>
+  <div id="view" hidden></div>
+</div>
+<script>
+const tg = window.Telegram && window.Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+const $ = s => document.querySelector(s);
+const list = $("#list"), view = $("#view"), search = $("#find input");
+$("#back").href = "index.html" + location.hash;
+let sections = [];
+
+// весь текст вставляется только как текст
+function el(tag, cls, text, parent) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined) n.textContent = text;
+  parent.appendChild(n);
+  return n;
+}
+const norm = s => s.toLowerCase().replace(/ё/g, "е");
+function matches(a, q) {
+  if (!q) return true;
+  const hay = norm(a.title + " " + a.text);
+  if (q.split(/\s+/).every(w => hay.includes(w))) return true;
+  return (a.match || []).some(p => { try { return new RegExp(p, "i").test(q); } catch (e) { return false; } });
+}
+function paint() {
+  const q = norm(search.value.trim());
+  list.textContent = "";
+  let num = 0, shown = 0;
+  el("h2", "", q ? "нашлось" : "частые трудности", list);
+  sections.forEach((s, i) => {
+    const found = s.articles.map(a => ({a, n: ++num})).filter(x => matches(x.a, q));
+    if (!found.length) return;
+    el("div", "sec", (i + 1) + ". " + s.title, list);
+    found.forEach(({a, n}) => {
+      shown++;
+      const b = el("button", "item", undefined, list);
+      b.type = "button";
+      el("span", "", n + ".", b);
+      el("span", "", a.title, b);
+      b.onclick = () => open(a);
+    });
+  });
+  if (!shown) el("div", "empty", "ничего не нашлось", list);
+}
+function close() { view.hidden = true; list.hidden = false; $("#find").hidden = false; }
+function open(a) {
+  view.textContent = "";
+  const b = el("button", "backbtn", "← ко всем статьям", view);
+  b.type = "button";
+  b.onclick = close;
+  el("h2", "", a.title, view);
+  el("div", "article", a.text, view);
+  list.hidden = true; $("#find").hidden = true; view.hidden = false;
+  window.scrollTo(0, 0);
+}
+search.oninput = paint;
+$("#find").onsubmit = e => { e.preventDefault(); search.blur(); };
+fetch("help.json", {cache: "no-cache"})
+  .then(r => { if (!r.ok) throw new Error(); return r.json(); })
+  .then(d => { sections = d.sections; paint(); })
+  .catch(() => { list.textContent = ""; el("div", "empty", "не получилось загрузить статьи. попробуй позже.", list); });
+</script>
+</body>
+</html>
