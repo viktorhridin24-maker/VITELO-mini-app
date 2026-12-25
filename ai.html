@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>VITai</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<meta name="theme-color" content="#700707">
+<style>
+@font-face{font-family:'Vitelo Sans';src:url('VITELOsans.ttf') format('truetype');font-weight:400;font-style:normal;font-display:swap}
+:root{--bg:#700707;--deep:#4a0404;--card:#8a1010;--line:#b22a2a;--text:#fff;--dim:#f0b8b8;--gold:#ffd24a}
+*{box-sizing:border-box}
+html,body{margin:0;height:var(--tg-viewport-height,100vh);background:var(--bg);color:var(--text);font-family:'Vitelo Sans',sans-serif}
+.wrap{max-width:480px;height:100%;margin:0 auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+header{display:flex;align-items:center;justify-content:space-between;gap:10px}
+header a{color:var(--dim);text-decoration:none;font-size:15px}
+.logo{background:#fff;border-radius:12px;padding:6px 10px;height:46px}
+.warn{background:var(--deep);border:2px solid var(--line);border-radius:12px;padding:8px 10px;font-size:12px;color:var(--dim)}
+#log{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:4px 0}
+.m{max-width:88%;padding:10px 12px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px}
+.m.bot{align-self:flex-start;background:var(--deep);border:2px solid var(--line)}
+.m.me{align-self:flex-end;background:var(--card)}
+.check{align-self:stretch;background:var(--deep);border:2px dashed var(--gold);border-radius:14px;padding:12px}
+.check div{display:flex;justify-content:space-between;gap:10px;padding:4px 0;font-size:14px}
+.check div span:first-child{color:var(--dim)}
+.check div span:last-child{text-align:right;overflow-wrap:anywhere}
+.chips{display:flex;gap:6px;overflow:auto}
+button,input{font:inherit}
+.chips button{white-space:nowrap;font-size:13px;padding:6px 10px;border-radius:10px;border:2px solid var(--line);background:transparent;color:var(--text)}
+form{display:flex;gap:8px}
+form[hidden]{display:none}
+input{flex:1;min-width:0;font-size:16px;padding:10px 12px;color:var(--text);background:var(--deep);border:2px solid var(--line);border-radius:12px}
+input:focus{outline:3px solid var(--gold)}
+.send{border:0;border-radius:12px;padding:10px 14px;background:var(--gold);color:#3a0000;font-weight:bold}
+button:disabled{opacity:.45}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><a id="back" href="index.html">← в кашолку</a><img class="logo" src="vitai-logo.svg" alt="VITai"></header>
+  <div class="warn">внимание: чат работает на стороннем ИИ-сервисе Groq. твои сообщения и, если спросишь про аккаунт, баланс, операции и долги уходят туда. ники других людей скрываются. коды и пароли сюда не пиши.</div>
+  <div id="log" aria-live="polite"></div>
+  <div class="chips">
+    <button type="button">разбери мои траты</button>
+    <button type="button">кто кому должен?</button>
+    <button type="button">что нового?</button>
+    <button type="button">операции</button>
+  </div>
+  <form id="unlock" hidden><input type="password" inputmode="numeric" maxlength="20" placeholder="приватный код" autocomplete="off"><button class="send">открыть</button></form>
+  <form id="ask"><input maxlength="600" placeholder="спроси VITai… или «чек 123»" autocomplete="off"><button class="send">→</button></form>
+</div>
+<script>
+// тот же адрес API, что в index.html, без слэша в конце
+const API_URL = "https://economist-sandfish-canopy.ngrok-free.dev";
+const tg = window.Telegram.WebApp;
+tg.ready(); tg.expand();
+
+const $ = s => document.querySelector(s);
+const log = $("#log"), form = $("#ask"), input = form.querySelector("input"), unlock = $("#unlock");
+const history = [];
+let busy = false, pending = "";
+$("#back").href = "index.html" + location.hash;
+
+// всё, что пришло с сервера и от модели, вставляется только как текст
+function add(cls, text) {
+  const d = document.createElement("div");
+  d.className = cls;
+  d.textContent = text;
+  log.appendChild(d);
+  log.scrollTop = log.scrollHeight;
+  return d;
+}
+
+function addCheck(c) {
+  const box = add("check", "");
+  const row = (k, v) => {
+    const d = document.createElement("div"), a = document.createElement("span"), b = document.createElement("span");
+    a.textContent = k; b.textContent = v; d.append(a, b); box.appendChild(d);
+  };
+  row("чек по операции", "№" + c.id);
+  row("дата", new Date(c.ts * 1000).toLocaleString("ru-RU"));
+  row("что", c.note);
+  row("сумма", (c.amount >= 0 ? "+" : "") + Number(c.amount).toFixed(2) + " в.");
+  if (c.comment) row("комментарий", c.comment);
+  log.scrollTop = log.scrollHeight;
+}
+
+async function call(path, body) {
+  let session = "";
+  try { session = localStorage.getItem("vitelo_session") || ""; } catch (e) {}
+  const r = await fetch(API_URL + path, {
+    method: body ? "POST" : "GET",
+    headers: {"X-Init-Data": tg.initData, "X-Wallet-Session": session, "Content-Type": "application/json", "ngrok-skip-browser-warning": "1"},
+    body: body ? JSON.stringify(body) : undefined
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const e = new Error(typeof j.detail === "string" ? j.detail : "ошибка " + r.status);
+    e.status = r.status; e.need = j.need;
+    throw e;
+  }
+  return j;
+}
+
+async function send(text) {
+  if (busy || !text) return;
+  busy = true;
+  form.querySelector("button").disabled = true;
+  const mine = add("m me", text);
+  const wait = add("m bot", "думаю…");
+  input.value = "";
+  try {
+    const r = await call("/api/ai/chat", {message: text, history: history.slice(-4)});
+    wait.textContent = r.reply;
+    if (r.check) addCheck(r.check);
+    history.push({role: "user", content: text}, {role: "assistant", content: r.reply.slice(0, 400)});
+  } catch (e) {
+    if (e.status === 403 && (e.need === "unlock" || /приватный код/.test(e.message))) {
+      mine.remove(); wait.textContent = "сначала разблокируй кошелёк приватным кодом (он останется между тобой и VITELO, в ИИ не уходит).";
+      pending = text; unlock.hidden = false; form.hidden = true;
+    } else if (e.need === "register") {
+      wait.textContent = "сначала зарегистрируй кошелёк: вернись в кашолку.";
+    } else {
+      wait.textContent = e.status === 404 ? "меня ещё не подключили на сервере. загляни позже." : e.message;
+    }
+  }
+  busy = false;
+  form.querySelector("button").disabled = false;
+}
+
+form.onsubmit = e => { e.preventDefault(); send(input.value.trim()); };
+document.querySelectorAll(".chips button").forEach(b => b.onclick = () => send(b.textContent));
+unlock.onsubmit = async e => {
+  e.preventDefault();
+  const field = unlock.querySelector("input"), code = field.value;
+  field.value = "";                       // приватный код не держим на странице и не сохраняем
+  try {
+    const r = await call("/api/gate/unlock", {code});
+    try { localStorage.setItem("vitelo_session", r.session); } catch (x) {}
+    unlock.hidden = true; form.hidden = false;
+    send(pending);
+  } catch (x) { add("m bot", x.message); }
+};
+
+add("m bot", "привет! я VITai. о, нет, ты забыл, что потратил всё на борщ? звучит устрашающе, верно? спрашивай, разберёмся. я только смотрю: переводить и менять ничего не умею :D");
+(async () => {
+  try {
+    if (!(await call("/api/ai/status")).enabled) add("m bot", "сейчас мозги выключены. чеки и «операции» работают, остальное позже.");
+  } catch (e) {
+    add("m bot", e.status === 404 ? "меня ещё не подключили на сервере. загляни позже." : e.message);
+  }
+})();
+</script>
+</body>
+</html>

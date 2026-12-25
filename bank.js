@@ -64,6 +64,11 @@
       b.onclick = () => open(key);
       body.insertBefore(b, first);
     });
+    const ai = document.createElement("button");
+    ai.className = "mcard";
+    ai.innerHTML = `<span class="ic">🤖</span><span><div class="t">VITai</div><div class="s">чат с ИИ про твою кашолку</div></span>`;
+    ai.onclick = () => { location.href = "ai.html" + location.hash; };   // hash несёт данные Telegram
+    body.insertBefore(ai, first);
   };
 
   // нажатие на вкладку сверху закрывает наш экран
