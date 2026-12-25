@@ -33,6 +33,17 @@ input{flex:1;min-width:0;font-size:16px;padding:10px 12px;color:var(--text);back
 input:focus{outline:3px solid var(--gold)}
 .send{border:0;border-radius:12px;padding:10px 14px;background:var(--gold);color:#3a0000;font-weight:bold}
 button:disabled{opacity:.45}
+.widget{align-self:stretch;flex:none}
+.wtitle{font-size:14px;color:var(--dim);margin:2px 0 6px}
+.debt{background:var(--deep);border:2px solid var(--line);border-radius:14px;padding:12px;margin-bottom:6px;overflow-wrap:anywhere}
+.debt .who{font-weight:bold;font-size:16px}
+.debt .quote{color:var(--dim);font-size:14px;margin-top:4px;white-space:pre-wrap}
+.debt button{display:block;width:100%;margin-top:10px;padding:10px;border:0;border-radius:10px;background:#e53935;color:#fff;font-weight:bold}
+.news{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.news div{background:var(--deep);border:2px solid var(--line);border-radius:14px;padding:10px;min-width:0;overflow-wrap:anywhere}
+.news b{display:block;font-size:14px;margin-bottom:4px}
+.news span{font-size:12px;color:var(--dim);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:6;overflow:hidden}
+.news div.open span{display:block}
 </style>
 </head>
 <body>
@@ -105,6 +116,81 @@ function addCheck(c) {
   log.scrollTop = log.scrollHeight;
 }
 
+// карточки под ответом. данные только от сервера (из базы), всё вставляется как текст
+function el(tag, cls, text, parent) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined) n.textContent = text;
+  if (parent) parent.appendChild(n);
+  return n;
+}
+const coins = n => String(Math.round(Number(n) * 100) / 100);
+const plural = n => n % 10 === 1 && n % 100 !== 11 ? "долг" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? "долга" : "долгов";
+const confirmBox = text => new Promise(res => tg.showConfirm ? tg.showConfirm(text, res) : res(window.confirm(text)));
+
+function addWidgets(w) {
+  if (!w) return;
+  const debts = w.debts || [], news = w.news || [];
+  if (debts.length) {
+    const box = add("widget", "");
+    el("div", "wtitle", w.debts_total + " " + plural(w.debts_total), box);
+    debts.forEach(d => addDebt(box, d));
+    if (w.debts_total > debts.length) el("div", "wtitle", "остальные: в кашолке, ещё → долги", box);
+  }
+  if (news.length) {
+    const box = add("widget", "");
+    el("div", "wtitle", debts.length ? "а ещё вот че приключилось" : "вот че приключилось", box);
+    const grid = el("div", "news", undefined, box);
+    news.forEach(u => {
+      const card = el("div", "", undefined, grid);
+      el("b", "", u.title, card);
+      el("span", "", u.text, card);
+      card.onclick = () => card.classList.toggle("open");
+    });
+  }
+  log.scrollTop = log.scrollHeight;
+}
+
+// платит только сам человек: кнопка и подтверждение. путь тот же, что у «ещё → долги»
+function addDebt(box, d) {
+  const card = el("div", "debt", undefined, box);
+  el("div", "who", d.name, card);
+  el("div", "", "Повешал на тебя " + coins(d.amount) + " виткоинов!", card);
+  if (d.comment) el("div", "quote", "«" + d.comment + "»", card);
+  const btn = el("button", "", "отдать", card);
+  btn.type = "button";
+  btn.onclick = async () => {
+    if (btn.disabled) return;
+    btn.disabled = true;                 // до подтверждения: второе нажатие ничего не делает
+    if (!await confirmBox("точно отдать " + coins(d.amount) + " в. " + d.name + "?")) { btn.disabled = false; return; }
+    try {
+      await call("/api/debts/pay", {id: d.id});
+      btn.textContent = "отдано";
+      tg.HapticFeedback && tg.HapticFeedback.notificationOccurred("success");
+      add("m bot", "долг отдан: " + coins(d.amount) + " в. для " + d.name);
+    } catch (e) {
+      if (e.status === 404) { btn.textContent = "уже закрыт"; return; }
+      btn.disabled = false;
+      if (e.status === 403 && (e.need === "unlock" || /приватный код/.test(e.message))) {
+        add("m bot", "сначала разблокируй кошелёк приватным кодом, потом нажми «отдать» ещё раз.");
+        pending = ""; unlock.hidden = false; form.hidden = true;
+      } else {
+        add("m bot", e.status ? e.message : "связь оборвалась. проверь историю операций, прежде чем жать ещё раз.");
+      }
+    }
+  };
+}
+
+// что писать, пока ждём ответ
+const WIDGET_Q = /чек\D{0,40}\d|долг|долж|обнов|нового|новост|новинк|появил|что\s+(?:\S+\s+){0,2}(?:случилось|произошло|приключилось|стряслось)|что\s+(?:там\s+)?сегодня|какие\s+(?:дела|события)|сводк/i;
+const LOOK_Q = /баланс|перев[её]|транзак|операц|трат|кошел|кашол|аккаунт|деньг|денег|виткоин|покуп|получ|отправ|анализ|разбер|истори|сколько|расход|доход|рекап|recap|итог|покажи|посмотри|глянь|проверь/i;
+const THINKING = ["давайте думать...", "да, сейчас...", "я тут задумался...", "запросто!"];
+function waitText(q) {
+  if (WIDGET_Q.test(q)) return "создам мини карман себе, что может случится?";
+  if (LOOK_Q.test(q)) return "занимаюсь своими делами";
+  return THINKING[Math.floor(Math.random() * THINKING.length)];
+}
+
 async function call(path, body) {
   let session = "";
   try { session = localStorage.getItem("vitelo_session") || ""; } catch (e) {}
@@ -127,13 +213,14 @@ async function send(text) {
   busy = true;
   form.querySelector("button").disabled = true;
   const mine = add("m me", text);
-  const wait = add("m bot", "давайте думать...");
+  const wait = add("m bot", waitText(text));
   input.value = "";
   try {
     const r = await call("/api/ai/chat", {message: text, history: history.slice(-4)});
     markdown(wait, r.reply);
     log.scrollTop = log.scrollHeight;
     if (r.check) addCheck(r.check);
+    addWidgets(r.widgets);
     history.push({role: "user", content: text}, {role: "assistant", content: r.reply.slice(0, 400)});
   } catch (e) {
     if (e.status === 403 && (e.need === "unlock" || /приватный код/.test(e.message))) {
@@ -159,7 +246,7 @@ unlock.onsubmit = async e => {
     const r = await call("/api/gate/unlock", {code});
     try { localStorage.setItem("vitelo_session", r.session); } catch (x) {}
     unlock.hidden = true; form.hidden = false;
-    send(pending);
+    if (pending) send(pending);
   } catch (x) { add("m bot", x.message); }
 };
 
