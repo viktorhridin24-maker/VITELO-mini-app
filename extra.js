@@ -595,7 +595,9 @@
 
   // ---- QR-счета и чеки ----
   const fmtDate = ts => new Date(ts * 1000).toLocaleString("ru-RU");
-  const parseTok = text => { const m = /pay_([A-Za-z0-9_-]{8,32})/.exec(text || ""); return m ? m[1] : null; };
+  const parseTok = text => { const m = /(pay|shop)_([A-Za-z0-9_-]{8,32})/.exec(text || ""); return m ? {kind: m[1], token: m[2]} : null; };
+  const PAY_IMG = "https://viktorhridin24-maker.github.io/VITELO-mini-app/vitelo-pay.svg";
+  const buttonCode = link => `<a href="${link}"><img src="${PAY_IMG}" alt="VITELO PAY" width="130" height="43"></a>`;
 
   async function viewQr(box) {
     const inner = qrScreen && qrScreen !== "main";
@@ -610,20 +612,33 @@
         else if (qrScreen === "show") await qrShow(body);
         else if (qrScreen === "pay") await qrPay(body);
         else if (qrScreen === "receipt") qrReceiptView(body);
+        else if (qrScreen === "shopnew") shopCreate(body);
+        else if (qrScreen === "shopshow") await shopShow(body);
+        else if (qrScreen === "shoppay") await shopPay(body);
       } catch (e) { if (alive(body)) body.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
       return;
     }
     box.innerHTML = `
       <div style="display:flex;gap:8px"><button class="send" id="qc" style="flex:1">создать счёт</button>
         <button class="send" id="qs" style="flex:1">сканировать</button></div>
-      <div id="qmine"></div><div id="qrec"></div>`;
+      <button class="send" id="qshop">вечная кнопка VITELO PAY</button>
+      <div id="qshops"></div><div id="qmine"></div><div id="qrec"></div>`;
+    box.querySelector("#qshop").onclick = () => { qrScreen = "shopnew"; render(); };
+    // отдельно от счетов: если API ещё старый, остальной экран всё равно работает
+    api("/api/shop/mine").then(list => {
+      if (!alive(box) || !list.length) return;
+      box.querySelector("#qshops").innerHTML = `<div class="h">мои кнопки</div>` + list.map(s => `
+        <div class="row" style="cursor:pointer" data-s="${esc(s.token)}"><div class="grow"><div class="t">${esc(s.title)} · ${fmt(s.amount)} в.</div>
+        <div class="s">продаж: ${Number(s.sales)} на ${fmt(s.total)} в.</div></div><div class="s">код ›</div></div>`).join("");
+      box.querySelectorAll("#qshops [data-s]").forEach(r => r.onclick = () => { qrToken = r.dataset.s; qrScreen = "shopshow"; render(); });
+    }).catch(() => {});
     box.querySelector("#qc").onclick = () => { qrScreen = "create"; render(); };
     box.querySelector("#qs").onclick = () => {
       if (!tg.showScanQrPopup) { tg.showAlert("сканер недоступен в этой версии Telegram. открой ссылку со счёта."); return; }
       tg.showScanQrPopup({text: "наведи камеру на QR-код оплаты"}, text => {
         const t = parseTok(text);
         if (!t) return false;           // не наш QR, продолжаем сканировать
-        qrToken = t; qrScreen = "pay"; render(); return true;
+        qrToken = t.token; qrScreen = t.kind === "shop" ? "shoppay" : "pay"; render(); return true;
       });
     };
     try {
@@ -719,6 +734,66 @@
     body.querySelector("#qdone").onclick = () => { qrScreen = null; render(); };
   }
 
+  // ---- вечная кнопка VITELO PAY ----
+  function shopCreate(body) {
+    body.innerHTML = `<div class="box"><div class="t">🛒 новая кнопка VITELO PAY</div>
+      <div class="s">одна ссылка на товар: оплатить по ней может каждый, сколько угодно раз. цену потом не поменять.</div>
+      <input class="xin" id="sn" maxlength="100" placeholder="название товара, например подписка Pro">
+      <input class="xin" id="sa" type="number" inputmode="decimal" step="0.01" min="0.01" placeholder="цена в виткоинах">
+      <button class="send" id="sok">создать кнопку</button></div>`;
+    const ok = body.querySelector("#sok");
+    ok.onclick = async () => {
+      const title = body.querySelector("#sn").value.trim();
+      const amount = Math.round(parseFloat(body.querySelector("#sa").value.replace(",", ".")) * 100) / 100;
+      if (!title || !(amount >= 0.01)) { tg.showAlert("нужны название и цена"); return; }
+      ok.disabled = true;
+      try { const r = await api("/api/shop/create", {title, amount}); qrToken = r.token; qrScreen = "shopshow"; render(); }
+      catch (e) { ok.disabled = false; tg.showAlert(e.message); }
+    };
+  }
+
+  async function shopShow(body) {
+    const s = (await api("/api/shop/mine")).find(x => x.token === qrToken);
+    if (!alive(body)) return;
+    if (!s) { body.innerHTML = `<div class="empty">кнопка не найдена или выключена</div>`; return; }
+    body.innerHTML = `<div class="box"><div class="t">${esc(s.title)} · ${fmt(s.amount)} в.</div>
+      <div class="s">продаж: ${Number(s.sales)} на ${fmt(s.total)} в.</div>
+      <img src="vitelo-pay.svg" alt="VITELO PAY" width="130" height="43" style="display:block;margin:10px 0">
+      <div class="s" style="word-break:break-all">${esc(s.link)}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+        <button class="mini" id="scode">скопировать код кнопки</button>
+        <button class="mini" id="slink">скопировать ссылку</button>
+        <button class="mini alt" id="soff">выключить</button></div>
+      <div class="s" style="margin-top:8px">товар выдавай только после сообщения бота об оплате, скриншотам не верь.</div></div>`;
+    body.querySelector("#scode").onclick = () => copyText(buttonCode(s.link));
+    body.querySelector("#slink").onclick = () => copyText(s.link);
+    body.querySelector("#soff").onclick = () => confirmAsk("выключить кнопку? оплатить по ней больше не получится.", async () => {
+      await api("/api/shop/off", {token: s.token}); qrScreen = null; render(); });
+  }
+
+  async function shopPay(body) {
+    const d = await api("/api/shop/item?token=" + encodeURIComponent(qrToken));
+    if (!alive(body)) return;
+    body.innerHTML = `<div class="box"><div class="t">💸 VITELO PAY</div>
+      <div class="row"><div class="grow s">кому</div><div class="t">${esc(d.to)}</div></div>
+      <div class="row"><div class="grow s">товар</div><div class="t">${esc(d.title)}</div></div>
+      <div class="row"><div class="grow s">сумма</div><div class="t" style="color:var(--gold)">${fmt(d.amount)} в.</div></div>
+      <div class="s" style="margin-top:6px">твой баланс: ${fmt(state.balance)} в.</div>
+      ${d.status !== "open" ? `<div class="t" style="color:#ffb0b0;margin-top:8px">продавец выключил эту кнопку</div>`
+        : d.mine ? `<div class="t" style="margin-top:8px">это твоя кнопка: платить по ней будут другие</div>`
+        : `<button class="send" id="spay" style="margin-top:10px">оплатить ${fmt(d.amount)} в.</button>`}</div>`;
+    const pb = body.querySelector("#spay");
+    if (pb) pb.onclick = () => confirmAsk(`оплатить ${fmt(d.amount)} в. получателю ${d.to} за «${d.title}»?`, async () => {
+      pb.disabled = true;
+      try {
+        const r = await api("/api/shop/pay", {token: d.token});
+        tg.HapticFeedback && tg.HapticFeedback.notificationOccurred("success");
+        try { state = await api("/api/me"); } catch (e) {}
+        qrReceiptData = r.receipt; qrScreen = "receipt"; render();
+      } catch (e) { pb.disabled = false; throw e; }
+    });
+  }
+
   // ---- курс валют ----
   const nstr = x => { const s = Number(x).toFixed(4); return s.replace(/0+$/, "").replace(/\.$/, ""); };
   async function viewRates(box) {
@@ -756,13 +831,14 @@
     } catch (e) { err(box, e); }
   }
 
-  // ссылка вида ...?startapp=pay_XXXX открывает экран оплаты сразу
+  // ссылка вида ...?startapp=pay_XXXX (счёт) или shop_XXXX (вечная кнопка) открывает экран оплаты сразу
   (function deepLink() {
     const sp = tg.initDataUnsafe && tg.initDataUnsafe.start_param;
-    if (!sp || !/^pay_/.test(sp)) return;
+    const link = sp && parseTok(sp);
+    if (!link) return;
     const t0 = Date.now();
     const iv = setInterval(() => {
-      if (state && !gateEl) { clearInterval(iv); tab = "more"; sub = "qr"; qrToken = sp.slice(4); qrScreen = "pay"; render(); }
+      if (state && !gateEl) { clearInterval(iv); tab = "more"; sub = "qr"; qrToken = link.token; qrScreen = link.kind === "shop" ? "shoppay" : "pay"; render(); }
       else if (Date.now() - t0 > 60000) clearInterval(iv);
     }, 300);
   })();
