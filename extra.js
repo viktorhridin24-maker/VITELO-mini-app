@@ -238,6 +238,8 @@
         <button class="mcard" data-s="debts"><span class="ic">🧾</span><span><div class="t">долги</div><div class="s">кто кому должен, с комментариями</div></span></button>
         <button class="mcard" data-s="code"><span class="ic">🪪</span><span><div class="t">перекинуть по коду кошелька</div><div class="s">твой общественный код, чаевые и донаты</div></span></button>
         <button class="mcard" data-s="qr"><span class="ic">🔳</span><span><div class="t">QR-код</div><div class="s">оплата по QR: создать свой или отсканировать</div></span></button>
+        <button class="mcard" data-s="store"><span class="ic">🏪</span><span><div class="t">моя лавка</div><div class="s">витрина, касса и счета: для бизнес-карты</div></span></button>
+        <button class="mcard" data-s="settings"><span class="ic">⚙️</span><span><div class="t">настройки</div><div class="s">Wallet ID для оплаты на сайтах</div></span></button>
         <button class="mcard" data-s="rates"><span class="ic">📈</span><span><div class="t">курс</div><div class="s">курс валют и как пользуются виткоинами</div></span></button>
         <button class="mcard" data-s="stats"><span class="ic">📊</span><span><div class="t">статистика</div><div class="s">сколько людей в боте и как давно он работает</div></span></button>
         ${isOwner ? `<button class="mcard" data-s="admin"><span class="ic">🛠</span><span><div class="t">админка</div><div class="s">игроки, предметы, подозрительные</div></span></button>` : ""}
@@ -249,7 +251,7 @@
     div.innerHTML = `<button class="back">← назад</button><div id="sub"><div class="empty">загружаю…</div></div>`;
     div.querySelector(".back").onclick = () => { sub = null; render(); };
     const box = div.querySelector("#sub");
-    ({news: viewNews, events: viewEvents, debts: viewDebts, code: viewCode, qr: viewQr, rates: viewRates, stats: viewStats, rules: viewRules, admin: viewAdmin, suggest: viewSuggest})[sub](box);
+    ({news: viewNews, events: viewEvents, debts: viewDebts, code: viewCode, qr: viewQr, store: viewStore, settings: viewSettings, rates: viewRates, stats: viewStats, rules: viewRules, admin: viewAdmin, suggest: viewSuggest})[sub](box);
   }
 
   // ---- что нового ----
@@ -595,9 +597,13 @@
 
   // ---- QR-счета и чеки ----
   const fmtDate = ts => new Date(ts * 1000).toLocaleString("ru-RU");
-  const parseTok = text => { const m = /(pay|shop)_([A-Za-z0-9_-]{8,32})/.exec(text || ""); return m ? {kind: m[1], token: m[2]} : null; };
+  const parseTok = text => { const m = /(pay|shop|store)_([A-Za-z0-9_-]{8,32})/.exec(text || ""); return m ? {kind: m[1], token: m[2]} : null; };
+  const SCREEN = {pay: "pay", shop: "shoppay", store: "storeview"};
+  const PAY_PAGE = "https://viktorhridin24-maker.github.io/VITELO-mini-app/pay.html";
   const PAY_IMG = "https://viktorhridin24-maker.github.io/VITELO-mini-app/vitelo-pay.svg";
   const buttonCode = link => `<a href="${link}"><img src="${PAY_IMG}" alt="VITELO PAY" width="130" height="43"></a>`;
+
+  const windowCode = token => `<a href="${PAY_PAGE}?item=${token}" target="vitelopay" onclick="window.open(this.href,this.target,'width=380,height=480');return false"><img src="${PAY_IMG}" alt="VITELO PAY" width="130" height="43"></a>`;
 
   async function viewQr(box) {
     const inner = qrScreen && qrScreen !== "main";
@@ -615,6 +621,7 @@
         else if (qrScreen === "shopnew") shopCreate(body);
         else if (qrScreen === "shopshow") await shopShow(body);
         else if (qrScreen === "shoppay") await shopPay(body);
+        else if (qrScreen === "storeview") await storeView(body);
       } catch (e) { if (alive(body)) body.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
       return;
     }
@@ -638,7 +645,7 @@
       tg.showScanQrPopup({text: "наведи камеру на QR-код оплаты"}, text => {
         const t = parseTok(text);
         if (!t) return false;           // не наш QR, продолжаем сканировать
-        qrToken = t.token; qrScreen = t.kind === "shop" ? "shoppay" : "pay"; render(); return true;
+        qrToken = t.token; qrScreen = SCREEN[t.kind]; render(); return true;
       });
     };
     try {
@@ -761,10 +768,12 @@
       <img src="vitelo-pay.svg" alt="VITELO PAY" width="130" height="43" style="display:block;margin:10px 0">
       <div class="s" style="word-break:break-all">${esc(s.link)}</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+        <button class="mini" id="swin">код окошка для сайта</button>
         <button class="mini" id="scode">скопировать код кнопки</button>
         <button class="mini" id="slink">скопировать ссылку</button>
         <button class="mini alt" id="soff">выключить</button></div>
       <div class="s" style="margin-top:8px">товар выдавай только после сообщения бота об оплате, скриншотам не верь.</div></div>`;
+    body.querySelector("#swin").onclick = () => copyText(windowCode(s.token));
     body.querySelector("#scode").onclick = () => copyText(buttonCode(s.link));
     body.querySelector("#slink").onclick = () => copyText(s.link);
     body.querySelector("#soff").onclick = () => confirmAsk("выключить кнопку? оплатить по ней больше не получится.", async () => {
@@ -831,14 +840,104 @@
     } catch (e) { err(box, e); }
   }
 
-  // ссылка вида ...?startapp=pay_XXXX (счёт) или shop_XXXX (вечная кнопка) открывает экран оплаты сразу
+  // ---- бизнес-карта: моя лавка (кабинет продавца + счёт) и чужая витрина ----
+  const openQr = (screen, token) => { sub = "qr"; qrScreen = screen; qrToken = token || null; render(); };
+
+  async function viewStore(box) {
+    try {
+      const d = await api("/api/store/my");
+      if (!alive(box)) return;
+      if (!d.active) {
+        box.innerHTML = `<div class="box"><div class="t">🏪 моя лавка</div>
+          <div class="s">с бизнес-картой у тебя появятся витрина с товарами по одной ссылке, касса с продажами и счета на оплату. деньги на карте общие с кошельком.</div>
+          <button class="send" id="bc" style="margin-top:8px">создать бизнес-карту</button></div>`;
+        const b = box.querySelector("#bc");
+        b.onclick = async () => {
+          b.disabled = true;
+          try { await api("/api/cards/create", {kind: "business"}); viewStore(box); }
+          catch (e) { b.disabled = false; tg.showAlert(e.message); }
+        };
+        return;
+      }
+      const token = parseTok(d.link).token;
+      box.innerHTML = `
+        <div class="box"><div class="t">🏪 моя витрина</div>
+          <div class="s">товаров: ${Number(d.items)}. одна ссылка на всю лавку:</div>
+          <div class="s" style="word-break:break-all">${esc(d.link)}</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+            <button class="mini" id="lcp">скопировать ссылку</button>
+            <button class="mini alt" id="lsee">посмотреть</button>
+            <button class="mini alt" id="ladd">добавить товар</button>
+            <button class="mini alt" id="lqr">мои кнопки</button></div></div>
+        <div class="box"><div class="t">💰 касса</div>
+          <div class="row"><div class="grow s">выручка</div><div class="t" style="color:var(--gold)">${fmt(d.total)} в.</div></div>
+          <div class="row"><div class="grow s">продаж</div><div class="t">${Number(d.sales)}</div></div>
+          <div class="row"><div class="grow s">покупателей</div><div class="t">${Number(d.buyers)}</div></div>
+          <div class="h">последние покупки</div>
+          ${d.last.map(s => `<div class="row"><div class="grow"><div class="t">${esc(s.from)}</div>
+            <div class="s">${esc(s.title)} · чек №${Number(s.no)} · ${fmtDate(s.ts)}</div></div><div class="plus">+${fmt(s.amount)}</div></div>`).join("")
+            || `<div class="s">пока никто не купил</div>`}</div>
+        <div class="box"><div class="t">🧾 выставить счёт</div>
+          <div class="s">человеку придёт сообщение с кнопкой «оплатить». счёт действует 7 дней.</div>
+          <input class="xin" id="ito" maxlength="64" placeholder="@ник или общественный код" autocomplete="off">
+          <input class="xin" id="ia" type="number" inputmode="decimal" step="0.01" min="0.01" placeholder="сумма в виткоинах">
+          <input class="xin" id="ip" maxlength="100" placeholder="за что, например рисунок">
+          <button class="send" id="iok">отправить счёт</button></div>`;
+      box.querySelector("#lcp").onclick = () => copyText(d.link);
+      box.querySelector("#lsee").onclick = () => openQr("storeview", token);
+      box.querySelector("#ladd").onclick = () => openQr("shopnew");
+      box.querySelector("#lqr").onclick = () => openQr(null);
+      const ok = box.querySelector("#iok");
+      ok.onclick = async () => {
+        const to = box.querySelector("#ito").value.trim(), purpose = box.querySelector("#ip").value.trim();
+        const amount = Math.round(parseFloat(box.querySelector("#ia").value.replace(",", ".")) * 100) / 100;
+        if (!to || !purpose || !(amount >= 0.01)) { tg.showAlert("нужны получатель, сумма и за что"); return; }
+        ok.disabled = true;
+        try {
+          const r = await api("/api/store/invoice", {to, amount, purpose});
+          tg.showAlert(`счёт на ${fmt(r.amount)} в. отправлен для ${r.to}`);
+          box.querySelector("#ito").value = box.querySelector("#ia").value = box.querySelector("#ip").value = "";
+        } catch (e) { tg.showAlert(e.message); }
+        ok.disabled = false;
+      };
+    } catch (e) { err(box, e); }
+  }
+
+  async function storeView(body) {
+    const d = await api("/api/store/view?token=" + encodeURIComponent(qrToken));
+    if (!alive(body)) return;
+    body.innerHTML = `<div class="box"><div class="t">🏪 лавка ${esc(d.seller)}</div>
+      <div class="s">${d.mine ? "так твою витрину видят покупатели" : "выбери товар"}</div></div>
+      ${d.items.map(i => `<div class="row" style="cursor:pointer" data-s="${esc(i.token)}"><div class="grow"><div class="t">${esc(i.title)}</div></div>
+        <div class="t" style="color:var(--gold)">${fmt(i.amount)} в. ›</div></div>`).join("") || `<div class="empty">товаров пока нет</div>`}`;
+    body.querySelectorAll("[data-s]").forEach(r => r.onclick = () => openQr("shoppay", r.dataset.s));
+  }
+
+  // ---- настройки: Wallet ID ----
+  async function viewSettings(box) {
+    try {
+      const d = await api("/api/walletid");
+      if (!alive(box)) return;
+      box.innerHTML = `<div class="box"><div class="t">🆔 Wallet ID</div>
+        <div class="s">его вписывают в окошко VITELO PAY на сайтах. деньги спишутся, только когда ты нажмёшь «подтвердить» в боте.</div>
+        <div class="codebig">${esc(d.wallet_id)}</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="mini" id="wcp">скопировать</button>
+          <button class="mini alt" id="wrs">сменить</button></div>
+        <div class="s" style="margin-top:8px">никому его не передавай: чужие люди смогут слать тебе запросы на оплату. приватный код на сайтах не вводи никогда.</div></div>`;
+      box.querySelector("#wcp").onclick = () => copyText(d.wallet_id);
+      box.querySelector("#wrs").onclick = () => confirmAsk("сменить Wallet ID? старый перестанет работать.", async () => {
+        await api("/api/walletid/reset", {}); viewSettings(box); });
+    } catch (e) { err(box, e); }
+  }
+
+  // ссылки ...?startapp=pay_XXXX (счёт), shop_XXXX (кнопка) и store_XXXX (витрина) открывают нужный экран сразу
   (function deepLink() {
     const sp = tg.initDataUnsafe && tg.initDataUnsafe.start_param;
     const link = sp && parseTok(sp);
     if (!link) return;
     const t0 = Date.now();
     const iv = setInterval(() => {
-      if (state && !gateEl) { clearInterval(iv); tab = "more"; sub = "qr"; qrToken = link.token; qrScreen = link.kind === "shop" ? "shoppay" : "pay"; render(); }
+      if (state && !gateEl) { clearInterval(iv); tab = "more"; sub = "qr"; qrToken = link.token; qrScreen = SCREEN[link.kind]; render(); }
       else if (Date.now() - t0 > 60000) clearInterval(iv);
     }, 300);
   })();

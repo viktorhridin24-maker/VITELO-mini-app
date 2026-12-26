@@ -152,6 +152,7 @@
         <div class="t">${esc(c.name)}</div>
         <div style="font-size:12px">${esc(c.kind_name)} · ${esc(c.color)}</div>
         <div class="codebig" style="font-size:19px">${esc(c.number)}</div>
+        ${c.kind === "business" ? `<div style="font-size:12px;margin-bottom:6px">открывает лавку: «ещё» → «моя лавка»</div>` : ""}
         <button class="mini" data-close="${Number(c.id)}">закрыть карту</button></div>`;
       box.innerHTML = `
         <div class="s" style="margin-bottom:8px">карт: ${d.cards.length} из ${Number(d.max)}. деньги на всех общие: это твой кошелёк (${fmt(state.balance)} в.).</div>

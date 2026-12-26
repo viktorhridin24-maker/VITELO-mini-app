@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>VITELO PAY</title>
+<style>
+@font-face{font-family:'Vitelo Sans';src:url('VITELOsans.ttf')}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100vh;background:#747474;font-family:'Vitelo Sans',Arial,sans-serif;color:#fff}
+body{display:flex;align-items:center;justify-content:center;padding:8px}
+.win{width:100%;max-width:362px;background:#140707;border-radius:18px;overflow:hidden;padding:0 10px 14px}
+.top{display:flex;justify-content:space-between;align-items:center;margin-right:-10px}
+.logo{font-size:26px;font-weight:bold;padding-left:6px}
+.x{width:52px;height:40px;border:0;border-radius:0 0 0 14px;background:#d0142a;color:#fff;font-size:28px;cursor:pointer}
+.item{display:flex;justify-content:space-between;gap:8px;background:linear-gradient(#bd1414,#e22b2b);border-radius:12px;padding:6px 8px;margin:2px 0 8px;min-height:74px}
+.shop{font-size:19px;font-weight:bold;word-break:break-word}
+.title{font-size:12px;word-break:break-word}
+.price{font-size:46px;font-weight:bold;white-space:nowrap;align-self:center;background:rgba(0,0,0,.08);border-radius:10px;padding:0 8px}
+.price small{font-size:22px}
+label{display:block;font-size:15px;margin:6px 2px 2px}
+input,select{width:100%;font:inherit;font-size:17px;color:#fff;background:#534b4b;border:0;border-radius:10px;padding:6px 8px}
+input::placeholder{color:#1d1414}
+.hint{font-size:14px;text-align:center;margin:8px 0 6px}
+.bottom{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.bottom a{color:#4a54ee;font-size:15px;text-align:center;text-decoration:none;flex:1}
+.pay{border:0;background:transparent;padding:0;cursor:pointer}
+.pay img{display:block;width:150px}
+.pay:disabled{opacity:.5;cursor:default}
+.msg{font-size:15px;text-align:center;min-height:20px;margin-top:10px;color:#ffb0b0;white-space:pre-wrap}
+.msg.ok{color:#8dff9a}
+</style>
+</head>
+<body>
+<div class="win">
+  <div class="top"><div class="logo">VITELO</div><button class="x" id="x" aria-label="закрыть">✕</button></div>
+  <div class="item"><div><div class="shop" id="shop">загружаю…</div><div class="title" id="title"></div></div>
+    <div class="price"><span id="price">…</span><small>в.</small></div></div>
+  <form id="form" autocomplete="off">
+    <label for="wid">1. Присоедини кашолку</label>
+    <input id="wid" maxlength="20" placeholder="напиши Wallet ID" autocapitalize="characters" spellcheck="false">
+    <label for="card">2. Выбери ВИТЕ-Карточку</label>
+    <select id="card"><option value="classic">Классическая карта</option><option value="business">Бизнес-карта</option><option value="custom">Кастомная карта</option></select>
+    <div class="hint">оплати, если всё сделал! подтверждение придёт в бота</div>
+    <div class="bottom"><a href="https://t.me/vityabredkakoitobot" target="_blank" rel="noopener noreferrer">Не имеешь VITELO?<br>нажми здесь!</a>
+      <button class="pay" id="pay" disabled><img src="vitelo-pay.svg" alt="VITELO PAY"></button></div>
+  </form>
+  <div class="msg" id="msg"></div>
+</div>
+<script>
+(function () {
+  const API = "https://economist-sandfish-canopy.ngrok-free.dev";
+  const item = new URLSearchParams(location.search).get("item") || "";
+  const $ = id => document.getElementById(id);
+  const say = (text, ok) => { $("msg").textContent = text; $("msg").className = ok ? "msg ok" : "msg"; };
+
+  async function call(path, body) {
+    const r = await fetch(API + path, {
+      method: body ? "POST" : "GET",
+      headers: {"Content-Type": "application/json", "ngrok-skip-browser-warning": "1"},
+      body: body ? JSON.stringify(body) : undefined
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(typeof j.detail === "string" ? j.detail : "ошибка " + r.status);
+    return j;
+  }
+
+  $("x").onclick = () => { window.close(); setTimeout(() => say("закрой эту вкладку"), 200); };
+
+  function wait(id, until) {
+    setTimeout(async () => {
+      let s = null;
+      try { s = await call("/api/web/status?id=" + encodeURIComponent(id)); } catch (e) {}
+      if (s && s.status === "paid") { say("✅ оплачено! чек №" + s.receipt_no, true); return; }
+      if (s && s.status === "declined") { say("оплата отменена"); $("pay").disabled = false; return; }
+      if ((s && s.status === "expired") || Date.now() > until) { say("время вышло, нажми оплатить ещё раз"); $("pay").disabled = false; return; }
+      wait(id, until);
+    }, 2500);
+  }
+
+  $("form").onsubmit = async e => {
+    e.preventDefault();
+    if ($("wid").value.replace(/[^a-z0-9]/gi, "").length !== 12) { say("Wallet ID это 12 букв и цифр"); return; }
+    $("pay").disabled = true;
+    say("отправляю…", true);
+    try {
+      const r = await call("/api/web/request", {item, wallet_id: $("wid").value, card: $("card").value});
+      say("подтверди оплату в боте VITELO (есть 5 минут)", true);
+      wait(r.id, Date.now() + r.expires_in * 1000 + 5000);
+    } catch (err) { say(err.message); $("pay").disabled = false; }
+  };
+
+  (async () => {
+    try {
+      const d = await call("/api/web/item?token=" + encodeURIComponent(item));
+      $("shop").textContent = d.seller;
+      $("title").textContent = d.title;
+      $("price").textContent = Number.isInteger(d.amount) ? d.amount : d.amount.toFixed(2);
+      $("pay").disabled = false;
+    } catch (err) { $("shop").textContent = "не открылось"; say(err.message); }
+  })();
+})();
+</script>
+</body>
+</html>
