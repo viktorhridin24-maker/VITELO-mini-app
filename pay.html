@@ -8,45 +8,52 @@
 <style>
 @font-face{font-family:'Vitelo Sans';src:url('VITELOsans.ttf')}
 *{box-sizing:border-box}
-html,body{margin:0;min-height:100vh;background:#747474;font-family:'Vitelo Sans',Arial,sans-serif;color:#fff}
-body{display:flex;align-items:center;justify-content:center;padding:8px}
-.win{width:100%;max-width:362px;background:#140707;border-radius:18px;overflow:hidden;padding:0 10px 14px}
-.top{display:flex;justify-content:space-between;align-items:center;margin-right:-10px}
-.logo{font-size:26px;font-weight:bold;padding-left:6px}
-.x{width:52px;height:40px;border:0;border-radius:0 0 0 14px;background:#d0142a;color:#fff;font-size:28px;cursor:pointer}
-.item{display:flex;justify-content:space-between;gap:8px;background:linear-gradient(#bd1414,#e22b2b);border-radius:12px;padding:6px 8px;margin:2px 0 8px;min-height:74px}
-.shop{font-size:19px;font-weight:bold;word-break:break-word}
-.title{font-size:12px;word-break:break-word}
-.price{font-size:46px;font-weight:bold;white-space:nowrap;align-self:center;background:rgba(0,0,0,.08);border-radius:10px;padding:0 8px}
-.price small{font-size:22px}
-label{display:block;font-size:15px;margin:6px 2px 2px}
-input,select{width:100%;font:inherit;font-size:17px;color:#fff;background:#534b4b;border:0;border-radius:10px;padding:6px 8px}
-input::placeholder{color:#1d1414}
-.hint{font-size:14px;text-align:center;margin:8px 0 6px}
-.bottom{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.bottom a{color:#4a54ee;font-size:15px;text-align:center;text-decoration:none;flex:1}
-.pay{border:0;background:transparent;padding:0;cursor:pointer}
-.pay img{display:block;width:150px}
+html,body{margin:0;min-height:100vh;background:#700707;font-family:'Vitelo Sans',Arial,sans-serif;color:#fff}
+body{display:flex;align-items:center;justify-content:center;padding:14px}
+.win{width:100%;max-width:340px}
+h1{margin:0 0 10px;padding-bottom:4px;font-size:23px;line-height:1.15;border-bottom:2px solid #140404}
+h1 span{color:#ffd047;text-decoration:underline;overflow-wrap:anywhere}
+label{display:block;font-size:17px;margin:4px 0 2px}
+input,select,.pay{width:100%;font:inherit;color:#fff;background:#821010;border:3px solid #b02525;border-radius:0}
+input,select{font-size:28px;padding:4px 8px;height:54px}
+input::placeholder{color:#fff;opacity:1}
+input:focus::placeholder{opacity:.45}
+select option{background:#821010;font-size:17px}
+.total{font-size:28px;margin-top:4px}
+.price{font-size:88px;line-height:.95;font-weight:bold;color:#ffd047;white-space:nowrap}
+.title{font-size:28px;line-height:1.15;overflow-wrap:anywhere}
+.shop{font-size:14px;opacity:.75;margin-top:2px;overflow-wrap:anywhere}
+.pay{display:block;margin-top:10px;height:60px;font-size:32px;font-weight:bold;cursor:pointer}
+.pay:hover:not(:disabled){background:#9a1616}
 .pay:disabled{opacity:.5;cursor:default}
-.msg{font-size:15px;text-align:center;min-height:20px;margin-top:10px;color:#ffb0b0;white-space:pre-wrap}
+.msg{font-size:15px;text-align:center;margin-top:8px;color:#ffc4c4;white-space:pre-wrap}
+.msg:empty{display:none}
 .msg.ok{color:#8dff9a}
+details{margin-top:10px;text-align:center}
+summary{list-style:none;cursor:pointer;color:#ffd047;font-size:18px;font-weight:bold}
+summary::-webkit-details-marker{display:none}
+details p{font-size:14px;margin:8px 0 0}
+details a{color:#ffd047}
 </style>
 </head>
 <body>
 <div class="win">
-  <div class="top"><div class="logo">VITELO</div><button class="x" id="x" aria-label="закрыть">✕</button></div>
-  <div class="item"><div><div class="shop" id="shop">загружаю…</div><div class="title" id="title"></div></div>
-    <div class="price"><span id="price">…</span><small>в.</small></div></div>
+  <h1>Оплати что хочешь<br>с <span>vitelo.vktrteam.net</span></h1>
   <form id="form" autocomplete="off">
-    <label for="wid">1. Присоедини кашолку</label>
-    <input id="wid" maxlength="20" placeholder="напиши Wallet ID" autocapitalize="characters" spellcheck="false">
-    <label for="card">2. Выбери ВИТЕ-Карточку</label>
-    <select id="card"><option value="classic">Классическая карта</option><option value="business">Бизнес-карта</option><option value="custom">Кастомная карта</option></select>
-    <div class="hint">оплати, если всё сделал! подтверждение придёт в бота</div>
-    <div class="bottom"><a href="https://t.me/vityabredkakoitobot" target="_blank" rel="noopener noreferrer">Не имеешь VITELO?<br>нажми здесь!</a>
-      <button class="pay" id="pay" disabled><img src="vitelo-pay.svg" alt="VITELO PAY"></button></div>
+    <label for="wid">заполни данные ниже:</label>
+    <input id="wid" maxlength="20" placeholder="Wallet ID" autocapitalize="characters" spellcheck="false">
+    <label for="card">тип карты?</label>
+    <select id="card"><option value="" selected disabled>Выбрать...</option><option value="classic">Классическая</option><option value="business">Бизнес-карта</option><option value="custom">Кастомная</option></select>
+    <div class="total">Итого:</div>
+    <div class="price"><span id="price">…</span> в.</div>
+    <div class="title" id="title">загружаю…</div>
+    <div class="shop" id="shop"></div>
+    <button class="pay" id="pay" disabled>ОПЛАТА</button>
   </form>
-  <div class="msg" id="msg"></div>
+  <div class="msg" id="msg" role="status"></div>
+  <details><summary>Что такое VITELO? ⓘ</summary>
+    <p>кошелёк с виткоинами и картами прямо в Telegram. оплата подтверждается в боте.<br><a href="https://t.me/vityabredkakoitobot" target="_blank" rel="noopener noreferrer">завести кошелёк</a></p>
+  </details>
 </div>
 <script>
 (function () {
@@ -66,8 +73,6 @@ input::placeholder{color:#1d1414}
     return j;
   }
 
-  $("x").onclick = () => { window.close(); setTimeout(() => say("закрой эту вкладку"), 200); };
-
   function wait(id, until) {
     setTimeout(async () => {
       let s = null;
@@ -82,6 +87,7 @@ input::placeholder{color:#1d1414}
   $("form").onsubmit = async e => {
     e.preventDefault();
     if ($("wid").value.replace(/[^a-z0-9]/gi, "").length !== 12) { say("Wallet ID это 12 букв и цифр"); return; }
+    if (!$("card").value) { say("выбери тип карты"); return; }
     $("pay").disabled = true;
     say("отправляю…", true);
     try {
@@ -94,11 +100,11 @@ input::placeholder{color:#1d1414}
   (async () => {
     try {
       const d = await call("/api/web/item?token=" + encodeURIComponent(item));
-      $("shop").textContent = d.seller;
+      $("shop").textContent = "лавка: " + d.seller;
       $("title").textContent = d.title;
       $("price").textContent = Number.isInteger(d.amount) ? d.amount : d.amount.toFixed(2);
       $("pay").disabled = false;
-    } catch (err) { $("shop").textContent = "не открылось"; say(err.message); }
+    } catch (err) { $("title").textContent = "не открылось"; say(err.message); }
   })();
 })();
 </script>

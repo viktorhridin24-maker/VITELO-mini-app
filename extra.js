@@ -603,7 +603,7 @@
   const PAY_IMG = "https://viktorhridin24-maker.github.io/VITELO-mini-app/vitelo-pay.svg";
   const buttonCode = link => `<a href="${link}"><img src="${PAY_IMG}" alt="VITELO PAY" width="130" height="43"></a>`;
 
-  const windowCode = token => `<a href="${PAY_PAGE}?item=${token}" target="vitelopay" onclick="window.open(this.href,this.target,'width=380,height=480');return false"><img src="${PAY_IMG}" alt="VITELO PAY" width="130" height="43"></a>`;
+  const windowCode = token => `<a href="${PAY_PAGE}?item=${token}" target="vitelopay" onclick="window.open(this.href,this.target,'width=390,height=700');return false"><img src="${PAY_IMG}" alt="VITELO PAY" width="130" height="43"></a>`;
 
   async function viewQr(box) {
     const inner = qrScreen && qrScreen !== "main";
